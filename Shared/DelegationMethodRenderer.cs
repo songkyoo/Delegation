@@ -2,8 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 using static Macaron.Delegation.MethodSignatureGenerationHelper;
-using static Microsoft.CodeAnalysis.SymbolDisplayFormat;
-using static Microsoft.CodeAnalysis.SymbolDisplayMiscellaneousOptions;
+using static Macaron.Delegation.SourceGenerationHelper;
 
 namespace Macaron.Delegation;
 
@@ -18,14 +17,18 @@ internal static class DelegationMethodRenderer
     )
     {
         var symbolName = context.MemberContext.SymbolName;
-        var genericParameterNames = methodSymbol.TypeParameters.Length > 0
-            ? string.Join(", ", methodSymbol.TypeParameters.Select(static symbol => symbol.Name))
-            : "";
-        var returnType = methodSymbol.ReturnType.ToDisplayString(FullyQualifiedFormat.WithMiscellaneousOptions(
-            IncludeNullableReferenceTypeModifier | UseSpecialTypes
-        ));
-        var genericParameters = genericParameterNames.Length > 0 ? $"<{genericParameterNames}>" : "";
-        var parameters = string.Join(", ", methodSymbol.Parameters.Select(GetParameterString));
+        var renamedTypeParameters = RenameShadowingTypeParameters(context, methodSymbol);
+        var typeParameterNames = methodSymbol
+            .TypeParameters
+            .Select(parameter => GetTypeParameterName(parameter, renamedTypeParameters))
+            .ToImmutableArray();
+        var genericParameters = FormatTypeParameterList(typeParameterNames);
+
+        var returnType = GetTypeString(methodSymbol.ReturnType, renamedTypeParameters);
+        var parameters = string.Join(", ", methodSymbol.Parameters.Select(parameter =>
+        {
+            return GetParameterString(parameter, renamedTypeParameters);
+        }));
         var arguments = string.Join(", ", methodSymbol.Parameters.Select(GetArgumentString));
 
         AddSpacer(builder);
@@ -34,8 +37,11 @@ internal static class DelegationMethodRenderer
         foreach (var typeParameter in methodSymbol.TypeParameters)
         {
             var constraint = context.MemberContext.Declaration is ImplicitDelegationMemberDeclaration
-                ? GetTypeParameterConstraintClause(typeParameter)
-                : GetInheritedTypeParameterConstraintClause(typeParameter);
+                ? GetTypeParameterConstraintClause(typeParameter, renamedTypeParameters)
+                : GetInheritedTypeParameterConstraintClause(
+                    typeParameter,
+                    name: GetTypeParameterName(typeParameter, renamedTypeParameters)
+                );
 
             if (constraint.Length > 0)
             {
@@ -46,32 +52,68 @@ internal static class DelegationMethodRenderer
         context.DispatchRenderer.RenderMethod(
             returnType,
             methodName: methodSymbol.Name,
-            genericParameters,
+            typeParameterNames,
             parameters,
             arguments,
             builder
         );
     }
 
-    private static string GetInheritedTypeParameterConstraintClause(ITypeParameterSymbol typeParameter)
+    private static IReadOnlyDictionary<ITypeParameterSymbol, string>? RenameShadowingTypeParameters(
+        DelegationRenderingContext context,
+        IMethodSymbol method
+    )
+    {
+        if (method.TypeParameters.IsEmpty)
+        {
+            return null;
+        }
+
+        var occupiedNames = new HashSet<string>(
+            collection: GetEnclosingTypeParameterNames(context.TargetSymbol.ContainingType),
+            comparer: StringComparer.Ordinal
+        )
+        {
+            context.TargetSymbol.Name,
+            context.MemberContext.SymbolName,
+        };
+        var shadowingParameters = method.TypeParameters.Where(parameter => occupiedNames.Contains(parameter.Name)).ToArray();
+
+        if (shadowingParameters.Length == 0)
+        {
+            return null;
+        }
+
+        occupiedNames.UnionWith(method.TypeParameters.Select(static parameter => parameter.Name));
+        occupiedNames.UnionWith(method.Parameters.Select(static parameter => parameter.Name));
+
+        var renamed = new Dictionary<ITypeParameterSymbol, string>(SymbolEqualityComparer.Default);
+
+        foreach (var parameter in shadowingParameters)
+        {
+            var name = GetAvailableName(parameter.Name, occupiedNames);
+
+            renamed.Add(parameter, name);
+            occupiedNames.Add(name);
+        }
+
+        return renamed;
+    }
+
+    private static string GetInheritedTypeParameterConstraintClause(ITypeParameterSymbol typeParameter, string name)
     {
         // 명시적 구현과 override는 제약을 상속하며, class 또는 struct는 T? 표기의 해석에 사용할 수 있다.
+        var parameterName = EscapeTypeParameterName(name);
+
         return typeParameter switch
         {
             {
-                    HasReferenceTypeConstraint: true,
-                    ReferenceTypeConstraintNullableAnnotation: NullableAnnotation.Annotated
-            } =>
-                $"where {typeParameter.Name} : class?",
-
-            { HasReferenceTypeConstraint: true } =>
-                $"where {typeParameter.Name} : class",
-
-            { HasValueTypeConstraint: true } =>
-                $"where {typeParameter.Name} : struct",
-
-            _ =>
-                "",
+                HasReferenceTypeConstraint: true,
+                ReferenceTypeConstraintNullableAnnotation: NullableAnnotation.Annotated
+            } => $"where {parameterName} : class?",
+            { HasReferenceTypeConstraint: true } => $"where {parameterName} : class",
+            { HasValueTypeConstraint: true } => $"where {parameterName} : struct",
+            _ => "",
         };
     }
 

@@ -1,29 +1,77 @@
 using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
 
-using static Microsoft.CodeAnalysis.SymbolDisplayFormat;
+using static Macaron.Delegation.MethodSignatureGenerationHelper;
+using static Macaron.Delegation.SourceGenerationHelper;
 
 namespace Macaron.Delegation;
 
-internal sealed class ConstrainedFieldDelegationDispatchRenderer(ConstrainedFieldDelegationDispatch dispatch)
-    : DelegationDispatchRenderer
+internal sealed class ConstrainedFieldDelegationDispatchRenderer : DelegationDispatchRenderer
 {
-    private readonly string _interfaceType = dispatch.InterfaceTypeSymbol.ToDisplayString(FullyQualifiedFormat);
-    private readonly string _targetName = dispatch.TargetName;
+    private readonly string _interfaceType;
+    private readonly string _targetName;
+    private readonly HashSet<string> _namesInScope;
+    private readonly string _accessorTypeParameterName;
+    private readonly string _accessorReceiverName;
+
+    public ConstrainedFieldDelegationDispatchRenderer(
+        ConstrainedFieldDelegationDispatch dispatch,
+        INamedTypeSymbol containingType,
+        ISymbol? generatedMember
+    )
+    {
+        _interfaceType = dispatch.InterfaceTypeSymbol.ToDisplayString(QualifiedTypeFormat);
+        _targetName = dispatch.TargetName;
+        _namesInScope = new HashSet<string>(
+            collection: GetEnclosingTypeParameterNames(containingType),
+            comparer: StringComparer.Ordinal
+        )
+        {
+            _targetName,
+        };
+
+        var parameters = generatedMember switch
+        {
+            IMethodSymbol method => method.Parameters,
+            IPropertySymbol property => property.Parameters,
+            _ => ImmutableArray<IParameterSymbol>.Empty,
+        };
+
+        _namesInScope.UnionWith(parameters.Select(static parameter => parameter.Name));
+
+        _accessorTypeParameterName = GetAvailableName("__TImpl", _namesInScope);
+        _accessorReceiverName = GetAvailableName("__impl", _namesInScope);
+    }
 
     public override void RenderMethod(
         string returnType,
         string methodName,
-        string genericParameters,
+        ImmutableArray<string> typeParameterNames,
         string parameters,
         string arguments,
         ImmutableArray<string>.Builder builder
     )
     {
+        var namesInScope = new HashSet<string>(_namesInScope, StringComparer.Ordinal);
+
+        namesInScope.UnionWith(typeParameterNames);
+
+        var helperName = GetAvailableName($"__{methodName}", namesInScope);
+
+        namesInScope.Add(helperName);
+
+        var receiverTypeName = GetAvailableName("__T", namesInScope);
+
+        namesInScope.Add(receiverTypeName);
+
+        var receiverName = GetAvailableName("__impl", namesInScope);
+        var genericParameters = FormatTypeParameterList(typeParameterNames);
+
         builder.Add("{");
-        builder.Add($"{Space}{(returnType != "void" ? "return " : "")}__{methodName}(in {_targetName}{(arguments.Length > 0 ? $", {arguments}" : "")});");
+        builder.Add($"{Space}{(returnType != "void" ? "return " : "")}{helperName}(in {_targetName}{(arguments.Length > 0 ? $", {arguments}" : "")});");
         builder.Add("");
         builder.Add($"{Space}#region Local Functions");
-        builder.Add($"{Space}static {returnType} __{methodName}<__T>(in __T __impl{(parameters.Length > 0 ? $", {parameters}" : "")}) where __T : {_interfaceType} => __impl.{methodName}{genericParameters}({arguments});");
+        builder.Add($"{Space}static {returnType} {helperName}<{receiverTypeName}>(in {receiverTypeName} {receiverName}{(parameters.Length > 0 ? $", {parameters}" : "")}) where {receiverTypeName} : {_interfaceType} => {receiverName}.{methodName}{genericParameters}({arguments});");
         builder.Add($"{Space}#endregion");
         builder.Add("}");
     }
@@ -34,12 +82,14 @@ internal sealed class ConstrainedFieldDelegationDispatchRenderer(ConstrainedFiel
         ImmutableArray<string>.Builder builder
     )
     {
+        var helperName = GetAvailableName("__Get", _namesInScope);
+
         builder.Add($"{Space}get");
         builder.Add($"{Space}{{");
-        builder.Add($"{Space}{Space}return __Get(in {_targetName});");
+        builder.Add($"{Space}{Space}return {helperName}(in {_targetName});");
         builder.Add("");
         builder.Add($"{Space}{Space}#region Local Functions");
-        builder.Add($"{Space}{Space}static {propertyType} __Get<__TImpl>(in __TImpl __impl) where __TImpl : {_interfaceType} => __impl.{propertyName};");
+        builder.Add($"{Space}{Space}static {propertyType} {helperName}<{_accessorTypeParameterName}>(in {_accessorTypeParameterName} {_accessorReceiverName}) where {_accessorTypeParameterName} : {_interfaceType} => {_accessorReceiverName}.{propertyName};");
         builder.Add($"{Space}{Space}#endregion");
         builder.Add($"{Space}}}");
     }
@@ -50,12 +100,14 @@ internal sealed class ConstrainedFieldDelegationDispatchRenderer(ConstrainedFiel
         ImmutableArray<string>.Builder builder
     )
     {
+        var helperName = GetAvailableName("__Set", _namesInScope);
+
         builder.Add($"{Space}set");
         builder.Add($"{Space}{{");
-        builder.Add($"{Space}{Space}__Set(in {_targetName}, value);");
+        builder.Add($"{Space}{Space}{helperName}(in {_targetName}, value);");
         builder.Add("");
         builder.Add($"{Space}{Space}#region Local Functions");
-        builder.Add($"{Space}{Space}static void __Set<__TImpl>(in __TImpl __impl, {propertyType} value) where __TImpl : {_interfaceType} => __impl.{propertyName} = value;");
+        builder.Add($"{Space}{Space}static void {helperName}<{_accessorTypeParameterName}>(in {_accessorTypeParameterName} {_accessorReceiverName}, {propertyType} value) where {_accessorTypeParameterName} : {_interfaceType} => {_accessorReceiverName}.{propertyName} = value;");
         builder.Add($"{Space}{Space}#endregion");
         builder.Add($"{Space}}}");
     }
@@ -67,12 +119,14 @@ internal sealed class ConstrainedFieldDelegationDispatchRenderer(ConstrainedFiel
         ImmutableArray<string>.Builder builder
     )
     {
+        var helperName = GetAvailableName("__Get", _namesInScope);
+
         builder.Add($"{Space}get");
         builder.Add($"{Space}{{");
-        builder.Add($"{Space}{Space}return __Get(in {_targetName}, {arguments});");
+        builder.Add($"{Space}{Space}return {helperName}(in {_targetName}, {arguments});");
         builder.Add("");
         builder.Add($"{Space}{Space}#region Local Functions");
-        builder.Add($"{Space}{Space}static {propertyType} __Get<__TImpl>(in __TImpl __impl, {parameters}) where __TImpl : {_interfaceType} => __impl[{arguments}];");
+        builder.Add($"{Space}{Space}static {propertyType} {helperName}<{_accessorTypeParameterName}>(in {_accessorTypeParameterName} {_accessorReceiverName}, {parameters}) where {_accessorTypeParameterName} : {_interfaceType} => {_accessorReceiverName}[{arguments}];");
         builder.Add($"{Space}{Space}#endregion");
         builder.Add($"{Space}}}");
     }
@@ -84,12 +138,14 @@ internal sealed class ConstrainedFieldDelegationDispatchRenderer(ConstrainedFiel
         ImmutableArray<string>.Builder builder
     )
     {
+        var helperName = GetAvailableName("__Set", _namesInScope);
+
         builder.Add($"{Space}set");
         builder.Add($"{Space}{{");
-        builder.Add($"{Space}{Space}__Set(in {_targetName}, {arguments}, value);");
+        builder.Add($"{Space}{Space}{helperName}(in {_targetName}, {arguments}, value);");
         builder.Add("");
         builder.Add($"{Space}{Space}#region Local Functions");
-        builder.Add($"{Space}{Space}static void __Set<__TImpl>(in __TImpl __impl, {parameters}, {propertyType} value) where __TImpl : {_interfaceType} => __impl[{arguments}] = value;");
+        builder.Add($"{Space}{Space}static void {helperName}<{_accessorTypeParameterName}>(in {_accessorTypeParameterName} {_accessorReceiverName}, {parameters}, {propertyType} value) where {_accessorTypeParameterName} : {_interfaceType} => {_accessorReceiverName}[{arguments}] = value;");
         builder.Add($"{Space}{Space}#endregion");
         builder.Add($"{Space}}}");
     }
@@ -100,20 +156,23 @@ internal sealed class ConstrainedFieldDelegationDispatchRenderer(ConstrainedFiel
         ImmutableArray<string>.Builder builder
     )
     {
+        var addHelperName = GetAvailableName("__Add", _namesInScope);
+        var removeHelperName = GetAvailableName("__Remove", _namesInScope);
+
         builder.Add($"{Space}add");
         builder.Add($"{Space}{{");
-        builder.Add($"{Space}{Space}__Add(in {_targetName}, value);");
+        builder.Add($"{Space}{Space}{addHelperName}(in {_targetName}, value);");
         builder.Add("");
         builder.Add($"{Space}{Space}#region Local Functions");
-        builder.Add($"{Space}{Space}static void __Add<__TImpl>(in __TImpl __impl, {eventType} value) where __TImpl : {_interfaceType} => __impl.{eventName} += value;");
+        builder.Add($"{Space}{Space}static void {addHelperName}<{_accessorTypeParameterName}>(in {_accessorTypeParameterName} {_accessorReceiverName}, {eventType} value) where {_accessorTypeParameterName} : {_interfaceType} => {_accessorReceiverName}.{eventName} += value;");
         builder.Add($"{Space}{Space}#endregion");
         builder.Add($"{Space}}}");
         builder.Add($"{Space}remove");
         builder.Add($"{Space}{{");
-        builder.Add($"{Space}{Space}__Remove(in {_targetName}, value);");
+        builder.Add($"{Space}{Space}{removeHelperName}(in {_targetName}, value);");
         builder.Add("");
         builder.Add($"{Space}{Space}#region Local Functions");
-        builder.Add($"{Space}{Space}static void __Remove<__TImpl>(in __TImpl __impl, {eventType} value) where __TImpl : {_interfaceType} => __impl.{eventName} -= value;");
+        builder.Add($"{Space}{Space}static void {removeHelperName}<{_accessorTypeParameterName}>(in {_accessorTypeParameterName} {_accessorReceiverName}, {eventType} value) where {_accessorTypeParameterName} : {_interfaceType} => {_accessorReceiverName}.{eventName} -= value;");
         builder.Add($"{Space}{Space}#endregion");
         builder.Add($"{Space}}}");
     }

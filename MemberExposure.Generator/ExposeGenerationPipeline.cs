@@ -12,7 +12,10 @@ internal static class ExposeGenerationPipeline
             declaredSymbol: context.DeclaredSymbol,
             dispatch: new DirectDelegationDispatch(context.DeclaredSymbol.Name)
         );
-        var dispatchRenderer = DelegationDispatchRenderer.Create(executionContext.Dispatch);
+        var dispatchRenderer = DelegationDispatchRenderer.Create(
+            dispatch: executionContext.Dispatch,
+            containingType: context.DeclaredSymbol.ContainingType
+        );
         var builder = ImmutableArray.CreateBuilder<string>();
 
         foreach (var symbol in ExposeGenerationPolicy.GetTargetMembers(context, compilation))
@@ -20,7 +23,7 @@ internal static class ExposeGenerationPipeline
             var memberContext = ExposeGenerationPolicy.CreateMemberGenerationContext(
                 context,
                 symbol,
-                executionContext.ImplementationIndex,
+                implementationIndex: executionContext.ImplementationIndex,
                 compilation
             );
 
@@ -32,6 +35,7 @@ internal static class ExposeGenerationPipeline
             ExposeRenderingPolicy.RenderMember(
                 context: new DelegationRenderingContext(
                     MemberContext: memberContext.Value,
+                    TargetSymbol: context.DeclaredSymbol,
                     DispatchRenderer: dispatchRenderer
                 ),
                 builder

@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 
+using static Macaron.Delegation.MethodSignatureGenerationHelper;
+
 namespace Macaron.Delegation;
 
 internal sealed class DirectDelegationDispatchRenderer(DirectDelegationDispatch dispatch) : DelegationDispatchRenderer
@@ -9,12 +11,14 @@ internal sealed class DirectDelegationDispatchRenderer(DirectDelegationDispatch 
     public override void RenderMethod(
         string returnType,
         string methodName,
-        string genericParameters,
+        ImmutableArray<string> typeParameterNames,
         string parameters,
         string arguments,
         ImmutableArray<string>.Builder builder
     )
     {
+        var genericParameters = FormatTypeParameterList(typeParameterNames);
+
         builder.Add($"{Space}=> {_targetName}.{methodName}{genericParameters}({arguments});");
     }
 

@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 using static Macaron.Delegation.SourceGenerationHelper;
-using static Microsoft.CodeAnalysis.SymbolDisplayFormat;
 
 namespace Macaron.Delegation;
 
@@ -26,7 +25,7 @@ internal static class TargetGenerationComposer
             builder.Add("");
         }
 
-        builder.Add($"#region {delegationTypeSymbol.ToDisplayString(FullyQualifiedFormat)}");
+        builder.Add($"#region {delegationTypeSymbol.ToDisplayString(QualifiedTypeFormat)}");
         builder.AddRange(lines);
         builder.Add("#endregion");
     }

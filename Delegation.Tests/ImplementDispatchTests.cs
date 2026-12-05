@@ -7,6 +7,173 @@ namespace Macaron.Delegation.Tests;
 [TestFixture]
 public sealed class ImplementDispatchTests
 {
+    [TestCase("readonly Source<string?> _source = new();", "where __T : global::ISource<string?>")]
+    [TestCase("Source<string?> _source { get; } = new();", "((global::ISource<string?>)_source).Read()")]
+    [TestCase("readonly ISource<string?> _source = new Source<string?>();", "=> _source.Read();")]
+    public void PreservesNullableTypeArgumentsInInferredInterface(string declaration, string expectedDispatch)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Macaron.InterfaceDelegation;
+
+            public interface ISource<T>
+            {
+                T Read();
+            }
+
+            public sealed class Source<T> : ISource<T>
+            {
+                T ISource<T>.Read() => default!;
+            }
+
+            public partial class Wrapper : ISource<string?>
+            {
+                [Implement]
+                private {{declaration}}
+            }
+            """
+        );
+
+        AssertSuccessfulGeneration(result);
+
+        var warnings = result.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning);
+        var generated = result.GeneratedSources.Single().SourceText.ToString();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(warnings, Is.Empty);
+            Assert.That(generated, Does.Contain("string? global::ISource<string?>.Read()"));
+            Assert.That(generated, Does.Contain(expectedDispatch));
+        });
+    }
+
+    [TestCase("readonly Source<T> _source = new();", "T1", "T0")]
+    [TestCase("Source<T> _source { get; } = new();", "T1", "T0")]
+    [TestCase("readonly ISource<T> _source = new Source<T>();", "T1", "T0")]
+    [TestCase("readonly Source<T> _source = new();", "T0", "T1")]
+    public void RenamesMethodTypeParameterThatShadowsAnEnclosingTypeParameter(
+        string declaration,
+        string existingTypeParameter,
+        string renamedTypeParameter
+    )
+    {
+        var result = RunGenerator(
+            $$"""
+            using Macaron.InterfaceDelegation;
+
+            public interface ISource<TOuter>
+            {
+                (TOuter, T, {{existingTypeParameter}}) Convert<T, {{existingTypeParameter}}>(T value, {{existingTypeParameter}} other);
+            }
+
+            public sealed class Source<TOuter> : ISource<TOuter>
+            {
+                (TOuter, T, {{existingTypeParameter}}) ISource<TOuter>.Convert<T, {{existingTypeParameter}}>(T value, {{existingTypeParameter}} other)
+                    => (default!, value, other);
+            }
+
+            public partial class Outer<T>
+            {
+                public partial class Wrapper : ISource<T>
+                {
+                    [Implement]
+                    private {{declaration}}
+                }
+            }
+            """
+        );
+
+        AssertSuccessfulGeneration(result);
+        Assert.That(result.Diagnostics, Is.Empty);
+
+        var generated = result.GeneratedSources.Single().SourceText.ToString();
+
+        Assert.That(generated, Does.Contain($"Convert<{renamedTypeParameter}, {existingTypeParameter}>"));
+    }
+
+    [Test]
+    public void RenamesTypeParameterReferencesInImplicitMethodConstraints()
+    {
+        var result = RunGenerator(
+            """
+            using System.Collections.Generic;
+            using Macaron.InterfaceDelegation;
+
+            public interface ISource<TOuter>
+            {
+                (TOuter, T, TItems) Convert<T, TItems>(T value, TItems items)
+                    where T : class
+                    where TItems : IEnumerable<T?>;
+            }
+
+            public sealed class Source<TOuter> : ISource<TOuter>
+            {
+                (TOuter, T, TItems) ISource<TOuter>.Convert<T, TItems>(T value, TItems items)
+                    => (default!, value, items);
+            }
+
+            public partial class Wrapper<T> : ISource<T>
+            {
+                [Implement(Mode = ImplementationMode.Implicit)]
+                private readonly Source<T> _source = new();
+            }
+            """
+        );
+
+        AssertSuccessfulGeneration(result);
+        Assert.That(result.Diagnostics, Is.Empty);
+    }
+
+    [Test]
+    public void ConstrainedHelpersKeepEnclosingTypeParametersVisible()
+    {
+        var result = RunGenerator(
+            """
+            using System;
+            using Macaron.InterfaceDelegation;
+
+            public interface ISource<TKey, TValue>
+            {
+                TKey Read<__T>(__T hint);
+
+                TValue Value { get; set; }
+
+                TValue this[TKey __Get] { get; set; }
+
+                event Action<TValue> Changed;
+            }
+
+            public sealed class Source<TKey, TValue> : ISource<TKey, TValue>
+            {
+                TKey ISource<TKey, TValue>.Read<__T>(__T hint) => default!;
+
+                TValue ISource<TKey, TValue>.Value { get; set; } = default!;
+
+                TValue ISource<TKey, TValue>.this[TKey __Get]
+                {
+                    get => default!;
+                    set { }
+                }
+
+                event Action<TValue> ISource<TKey, TValue>.Changed
+                {
+                    add { }
+                    remove { }
+                }
+            }
+
+            public partial class Wrapper<__T, __TImpl> : ISource<__T, __TImpl>
+            {
+                [Implement]
+                private readonly Source<__T, __TImpl> _source = new();
+            }
+            """
+        );
+
+        AssertSuccessfulGeneration(result);
+        Assert.That(result.Diagnostics, Is.Empty);
+    }
+
     [TestCase("int Value { get; }", "public int Value { get; private set; }")]
     [TestCase("int Value { set; }", "public int Value { private get; set; }")]
     public void RequiresAccessibilityOnlyForContractAccessors(string contract, string implementation)

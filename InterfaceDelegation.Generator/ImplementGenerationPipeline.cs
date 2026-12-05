@@ -10,14 +10,27 @@ internal static class ImplementGenerationPipeline
         var builder = ImmutableArray.CreateBuilder<string>();
         foreach (var member in members)
         {
-            var dispatchRenderer = DelegationDispatchRenderer.Create(member.Dispatch);
+            var targetSymbol = member.Context.DeclaredSymbol;
+            var containingType = targetSymbol.ContainingType;
+            var generatedMember = member.Member.Symbol;
+
+            var dispatchRenderer = DelegationDispatchRenderer.Create(
+                dispatch: member.Dispatch,
+                containingType,
+                generatedMember
+            );
             var propertySetterRenderer = member.PropertySetterDispatch == null
                 ? null
-                : DelegationDispatchRenderer.Create(member.PropertySetterDispatch);
+                : DelegationDispatchRenderer.Create(
+                    dispatch: member.PropertySetterDispatch,
+                    containingType,
+                    generatedMember
+                );
 
             ImplementRenderingPolicy.RenderMember(
                 context: new DelegationRenderingContext(
                     MemberContext: member.Member,
+                    TargetSymbol: targetSymbol,
                     DispatchRenderer: dispatchRenderer,
                     PropertySetterRenderer: propertySetterRenderer
                 ),

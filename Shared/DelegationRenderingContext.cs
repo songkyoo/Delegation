@@ -1,12 +1,13 @@
 using Microsoft.CodeAnalysis;
 
 using static Microsoft.CodeAnalysis.Accessibility;
-using static Microsoft.CodeAnalysis.SymbolDisplayFormat;
+using static Macaron.Delegation.SourceGenerationHelper;
 
 namespace Macaron.Delegation;
 
 internal readonly record struct DelegationRenderingContext(
     DelegationMemberGenerationContext MemberContext,
+    ISymbol TargetSymbol,
     DelegationDispatchRenderer DispatchRenderer,
     DelegationDispatchRenderer? PropertySetterRenderer = null
 )
@@ -22,8 +23,9 @@ internal readonly record struct DelegationRenderingContext(
     public string ExplicitInterfacePrefix => MemberContext.Declaration switch
     {
         ExplicitInterfaceDelegationMemberDeclaration declaration =>
-            $"{declaration.InterfaceTypeSymbol.ToDisplayString(FullyQualifiedFormat)}.",
-        _ => "",
+            $"{declaration.InterfaceTypeSymbol.ToDisplayString(QualifiedTypeFormat)}.",
+        _ =>
+            "",
     };
 
     public string OverrideModifier => MemberContext.Declaration is OverrideDelegationMemberDeclaration

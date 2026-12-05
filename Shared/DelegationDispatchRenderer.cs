@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
 
 namespace Macaron.Delegation;
 
@@ -6,7 +7,11 @@ internal abstract class DelegationDispatchRenderer
 {
     protected const string Space = "    ";
 
-    public static DelegationDispatchRenderer Create(DelegationDispatch dispatch)
+    public static DelegationDispatchRenderer Create(
+        DelegationDispatch dispatch,
+        INamedTypeSymbol containingType,
+        ISymbol? generatedMember = null
+    )
     {
         return dispatch switch
         {
@@ -15,7 +20,9 @@ internal abstract class DelegationDispatchRenderer
                 castDispatch
             ),
             ConstrainedFieldDelegationDispatch fieldDispatch => new ConstrainedFieldDelegationDispatchRenderer(
-                fieldDispatch
+                fieldDispatch,
+                containingType,
+                generatedMember
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(dispatch), dispatch, null),
         };
@@ -24,7 +31,7 @@ internal abstract class DelegationDispatchRenderer
     public abstract void RenderMethod(
         string returnType,
         string methodName,
-        string genericParameters,
+        ImmutableArray<string> typeParameterNames,
         string parameters,
         string arguments,
         ImmutableArray<string>.Builder builder

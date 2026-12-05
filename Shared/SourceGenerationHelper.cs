@@ -1,14 +1,20 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using System.Security.Cryptography;
 
 using static Macaron.Delegation.GenerationOutputKind;
 using static Microsoft.CodeAnalysis.SymbolDisplayFormat;
+using static Microsoft.CodeAnalysis.SymbolDisplayMiscellaneousOptions;
 
 namespace Macaron.Delegation;
 
 internal static class SourceGenerationHelper
 {
+    public static readonly SymbolDisplayFormat QualifiedTypeFormat = FullyQualifiedFormat.AddMiscellaneousOptions(
+        IncludeNullableReferenceTypeModifier
+    );
+
     public static StringBuilder CreateStringBuilderWithFileHeader()
     {
         var stringBuilder = new StringBuilder();
@@ -26,6 +32,30 @@ internal static class SourceGenerationHelper
         var typeName = typeSymbol.ToDisplayString(MinimallyQualifiedFormat);
 
         return $"partial {typeKind} {typeName}";
+    }
+
+    public static IEnumerable<string> GetEnclosingTypeParameterNames(INamedTypeSymbol containingType)
+    {
+        for (var type = containingType; type != null; type = type.ContainingType)
+        {
+            foreach (var parameter in type.TypeParameters)
+            {
+                yield return parameter.Name;
+            }
+        }
+    }
+
+    public static string GetAvailableName(string preferredName, HashSet<string> usedNames)
+    {
+        var name = preferredName;
+        var suffix = 0;
+        while (usedNames.Contains(name))
+        {
+            name = preferredName + suffix.ToString(CultureInfo.InvariantCulture);
+            suffix++;
+        }
+
+        return name;
     }
 
     internal static string GetHintName(

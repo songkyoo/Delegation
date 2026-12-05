@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
-using static Microsoft.CodeAnalysis.SymbolDisplayFormat;
+using static Macaron.Delegation.MethodSignatureGenerationHelper;
+using static Macaron.Delegation.SourceGenerationHelper;
 
 namespace Macaron.Delegation;
 
@@ -10,7 +11,7 @@ internal sealed class InterfaceCastDelegationDispatchRenderer : DelegationDispat
 
     public InterfaceCastDelegationDispatchRenderer(InterfaceCastDelegationDispatch dispatch)
     {
-        var interfaceType = dispatch.InterfaceTypeSymbol.ToDisplayString(FullyQualifiedFormat);
+        var interfaceType = dispatch.InterfaceTypeSymbol.ToDisplayString(QualifiedTypeFormat);
 
         _targetExpression = $"(({interfaceType}){dispatch.TargetName})";
     }
@@ -18,12 +19,14 @@ internal sealed class InterfaceCastDelegationDispatchRenderer : DelegationDispat
     public override void RenderMethod(
         string returnType,
         string methodName,
-        string genericParameters,
+        ImmutableArray<string> typeParameterNames,
         string parameters,
         string arguments,
         ImmutableArray<string>.Builder builder
     )
     {
+        var genericParameters = FormatTypeParameterList(typeParameterNames);
+
         builder.Add("{");
         builder.Add($"{Space}{(returnType != "void" ? "return " : "")}{_targetExpression}.{methodName}{genericParameters}({arguments});");
         builder.Add("}");
