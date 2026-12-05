@@ -1,8 +1,8 @@
 <Project>
 
   <PropertyGroup>
-    <InterfaceDelegationVersion>1.1.1</InterfaceDelegationVersion>
-    <MemberExposureVersion>1.0.1</MemberExposureVersion>
+    <InterfaceDelegationVersion>1.2.0</InterfaceDelegationVersion>
+    <MemberExposureVersion>1.2.0</MemberExposureVersion>
   </PropertyGroup>
 
 </Project>
