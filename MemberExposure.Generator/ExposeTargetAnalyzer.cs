@@ -14,17 +14,13 @@ internal static class ExposeTargetAnalyzer
         if (PartialTypeValidator.GetNonPartialType(attributeContext.TargetSymbol.ContainingType, cancellationToken)
             is { } nonPartialType)
         {
+            var attribute = attributeContext.Attributes[0];
+            var location = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation();
+            var diagnostic = ExposeDiagnostics.CreateContainingTypeMustBePartial(location, nonPartialType);
+
             return new TargetGenerationOutput(
                 Source: null,
-                Diagnostics: ImmutableArray.Create(Diagnostic.Create(
-                    descriptor: ExposeDiagnostics.ContainingTypeMustBePartialRule,
-                    location: attributeContext
-                        .Attributes[0]
-                        .ApplicationSyntaxReference?
-                        .GetSyntax(cancellationToken)
-                        .GetLocation(),
-                    messageArgs: [nonPartialType.ToDisplayString()]
-                ))
+                Diagnostics: ImmutableArray.Create(diagnostic)
             );
         }
 

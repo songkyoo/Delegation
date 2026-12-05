@@ -92,13 +92,13 @@ internal static class ImplementTargetAnalyzer
         if (PartialTypeValidator.GetNonPartialType(attributeContext.TargetSymbol.ContainingType, cancellationToken)
             is { } nonPartialType)
         {
+            var attribute = attributeContext.Attributes[0];
+            var location = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation();
+            var diagnostic = ImplementDiagnostics.CreateContainingTypeMustBePartial(location, nonPartialType);
+
             return new TargetGenerationOutput(
                 Source: null,
-                Diagnostics: ImmutableArray.Create(Diagnostic.Create(
-                    descriptor: ImplementDiagnostics.ContainingTypeMustBePartialRule,
-                    location: attributeContext.Attributes[0].ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation(),
-                    messageArgs: [nonPartialType.ToDisplayString()]
-                ))
+                Diagnostics: ImmutableArray.Create(diagnostic)
             );
         }
 
@@ -179,11 +179,12 @@ internal static class ImplementTargetAnalyzer
                     continue;
                 }
 
-                diagnostics = diagnostics.Add(Diagnostic.Create(
-                    descriptor: ImplementDiagnostics.DuplicateDelegationTargetRule,
-                    location: application.Attribute.ApplicationSyntaxReference!.GetSyntax(cancellationToken).GetLocation(),
-                    messageArgs: [context.DelegationTypeSymbol]
-                ));
+                var location = application.Attribute.ApplicationSyntaxReference!
+                    .GetSyntax(cancellationToken)
+                    .GetLocation();
+                diagnostics = diagnostics.Add(
+                    ImplementDiagnostics.CreateDuplicateDelegationTarget(location, context.DelegationTypeSymbol)
+                );
             }
 
             entries.Add(GetApplicationKey(application.Attribute), new ImplementAnalysisEntry(

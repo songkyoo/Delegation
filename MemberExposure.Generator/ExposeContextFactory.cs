@@ -164,10 +164,11 @@ internal static class ExposeContextFactory
                 continue;
             }
 
-            builder.Add(Diagnostic.Create(
-                descriptor: ExposeDiagnostics.ExposeMemberNameNotFoundRule,
-                location: location,
-                messageArgs: [memberName, delegationTypeSymbol.ToDisplayString(), parameterName]
+            builder.Add(ExposeDiagnostics.CreateExposeMemberNameNotFound(
+                location,
+                memberName!,
+                delegationTypeSymbol,
+                parameterName
             ));
         }
     }

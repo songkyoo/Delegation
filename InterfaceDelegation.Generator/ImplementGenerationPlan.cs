@@ -35,9 +35,9 @@ internal sealed record ImplementGenerationPlan(
                 continue;
             }
 
-            var rule = GetConflictRule(group);
+            var createDiagnostic = GetConflictDiagnosticFactory(group);
             var memberName = group[0].Member.SymbolName;
-            var calls = string.Join(", ", group.Select(static candidate =>
+            var candidateDescriptions = string.Join(", ", group.Select(static candidate =>
             {
                 return $"'{candidate.Member.Symbol.ToDisplayString()}' via '{candidate.Context.DeclaredSymbol.Name}'";
             }));
@@ -46,7 +46,7 @@ internal sealed record ImplementGenerationPlan(
             {
                 var location = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation();
 
-                diagnostics.Add((attribute, Diagnostic.Create(rule, location, memberName, calls)));
+                diagnostics.Add((attribute, createDiagnostic(location, memberName, candidateDescriptions)));
             }
         }
 
@@ -162,15 +162,15 @@ internal sealed record ImplementGenerationPlan(
         });
     }
 
-    private static DiagnosticDescriptor GetConflictRule(ImplementMemberPlan[] group)
+    private static Func<Location?, string, string, Diagnostic> GetConflictDiagnosticFactory(ImplementMemberPlan[] group)
     {
         if (group[0].Member.Declaration is ExplicitInterfaceDelegationMemberDeclaration)
         {
-            return ImplementDiagnostics.ConflictingExplicitDelegationRule;
+            return ImplementDiagnostics.CreateConflictingExplicitDelegation;
         }
 
         return group.Any(static candidate => candidate.Member.Declaration is OverrideDelegationMemberDeclaration)
-            ? ImplementDiagnostics.ConflictingOverrideRule
-            : ImplementDiagnostics.ConflictingImplicitDelegationRule;
+            ? ImplementDiagnostics.CreateConflictingOverride
+            : ImplementDiagnostics.CreateConflictingImplicitDelegation;
     }
 }

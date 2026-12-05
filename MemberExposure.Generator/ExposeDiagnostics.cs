@@ -4,7 +4,7 @@ namespace Macaron.MemberExposure;
 
 internal static class ExposeDiagnostics
 {
-    public static readonly DiagnosticDescriptor ContainingTypeMustBePartialRule = new(
+    private static readonly DiagnosticDescriptor ContainingTypeMustBePartialRule = new(
         id: "MAME0001",
         title: "Expose requires a partial containing type",
         messageFormat: "Type '{0}' must be declared partial to use Expose",
@@ -12,8 +12,7 @@ internal static class ExposeDiagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
-
-    public static readonly DiagnosticDescriptor ExposeMemberNameNotFoundRule = new(
+    private static readonly DiagnosticDescriptor ExposeMemberNameNotFoundRule = new(
         id: "MAME0002",
         title: "Expose member name was not found",
         messageFormat: "The member '{0}' was not found on '{1}' for Expose option '{2}'",
@@ -21,4 +20,28 @@ internal static class ExposeDiagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    public static Diagnostic CreateContainingTypeMustBePartial(Location? location, INamedTypeSymbol containingType)
+    {
+        return Diagnostic.Create(ContainingTypeMustBePartialRule, location, containingType.ToDisplayString());
+    }
+
+    public static Diagnostic CreateExposeMemberNameNotFound(
+        Location? location,
+        string memberName,
+        ITypeSymbol delegationType,
+        string parameterName
+    )
+    {
+        return Diagnostic.Create(
+            descriptor: ExposeMemberNameNotFoundRule,
+            location,
+            messageArgs:
+            [
+                memberName,
+                delegationType.ToDisplayString(),
+                parameterName
+            ]
+        );
+    }
 }

@@ -17,13 +17,14 @@ internal static class ImplementContextFactory
 
         if (declaredSymbol is IPropertySymbol { Type.IsValueType: true })
         {
+            var diagnostic = ImplementDiagnostics.CreateValueTypePropertyCannotBeDelegated(
+                declaredSymbol.Locations.FirstOrDefault(),
+                declaredSymbol.Name
+            );
+
             return new GenerationAnalysisResult<ImplementGenerationContext>(
                 Context: null,
-                Diagnostics: ImmutableArray.Create(Diagnostic.Create(
-                    descriptor: ImplementDiagnostics.ValueTypePropertyCannotBeDelegatedRule,
-                    location: declaredSymbol.Locations.FirstOrDefault(),
-                    messageArgs: [declaredSymbol.Name]
-                ))
+                Diagnostics: ImmutableArray.Create(diagnostic)
             );
         }
 
@@ -38,14 +39,14 @@ internal static class ImplementContextFactory
             var location = suppliedTypeSymbol == null
                 ? attributeData.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
                 : AttributeArgumentReader.GetFirstArgumentLocation(attributeData);
+            var diagnostic = ImplementDiagnostics.CreateInvalidImplementationTarget(
+                location,
+                suppliedTypeSymbol ?? declaredTypeSymbol
+            );
 
             return new GenerationAnalysisResult<ImplementGenerationContext>(
                 Context: null,
-                Diagnostics: ImmutableArray.Create(Diagnostic.Create(
-                    descriptor: ImplementDiagnostics.InvalidImplementationTargetRule,
-                    location: location,
-                    messageArgs: [suppliedTypeSymbol ?? declaredTypeSymbol]
-                ))
+                Diagnostics: ImmutableArray.Create(diagnostic)
             );
         }
 
@@ -128,10 +129,10 @@ internal static class ImplementContextFactory
                 && !structuralImplementation.HasImplementation(interfaceMember)
             )
             {
-                builder.Add(Diagnostic.Create(
-                    descriptor: ImplementDiagnostics.ImplementMemberNotImplementedRule,
-                    location: location,
-                    messageArgs: [targetTypeSymbol.ToDisplayString(), interfaceMember.ToDisplayString()]
+                builder.Add(ImplementDiagnostics.CreateImplementMemberNotImplemented(
+                    location,
+                    targetTypeSymbol,
+                    interfaceMember
                 ));
             }
         }
