@@ -55,6 +55,7 @@ internal static class ImplementContextFactory
             interfaceTypeSymbol,
             declaredSymbol.ContainingType,
             compilation,
+            out var structuralImplementation,
             cancellationToken
         );
 
@@ -68,7 +69,8 @@ internal static class ImplementContextFactory
                 Attribute: attributeData,
                 DeclaredSymbol: declaredSymbol,
                 DelegationTypeSymbol: interfaceTypeSymbol,
-                Mode: GetImplementationMode(attributeData)
+                Mode: GetImplementationMode(attributeData),
+                StructuralImplementation: structuralImplementation
             ),
             Diagnostics: ImmutableArray<Diagnostic>.Empty
         );
@@ -90,20 +92,22 @@ internal static class ImplementContextFactory
         INamedTypeSymbol interfaceTypeSymbol,
         INamedTypeSymbol containingTypeSymbol,
         Compilation compilation,
+        out CompatibleImplementationChecker? structuralImplementation,
         CancellationToken cancellationToken
     )
     {
         if (MemberComparisonHelper.ImplementsInterface(targetTypeSymbol, interfaceTypeSymbol))
         {
+            structuralImplementation = null;
             return ImmutableArray<Diagnostic>.Empty;
         }
 
         var builder = ImmutableArray.CreateBuilder<Diagnostic>();
         var location = AttributeArgumentReader.GetFirstArgumentLocation(attributeData) ??
             attributeData.ApplicationSyntaxReference?.GetSyntax().GetLocation();
-        var implementationChecker = MemberComparisonHelper.CreateCompatibleImplementationChecker(
+
+        structuralImplementation = MemberComparisonHelper.CreateCompatibleImplementationChecker(
             typeSymbol: targetTypeSymbol,
-            interfaceSymbol: interfaceTypeSymbol,
             isAccessible: memberSymbol => compilation.IsSymbolAccessibleWithin(
                 symbol: memberSymbol,
                 within: containingTypeSymbol,
@@ -120,7 +124,9 @@ internal static class ImplementContextFactory
                 continue;
             }
 
-            if (!implementationChecker.HasImplementation(interfaceMember))
+            if (!MemberComparisonHelper.ImplementsInterface(targetTypeSymbol, interfaceMember.ContainingType)
+                && !structuralImplementation.HasImplementation(interfaceMember)
+            )
             {
                 builder.Add(Diagnostic.Create(
                     descriptor: ImplementDiagnostics.ImplementMemberNotImplementedRule,

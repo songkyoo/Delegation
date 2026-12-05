@@ -9,9 +9,8 @@ internal static class ExposeGenerationPipeline
     public static ImmutableArray<string> Generate(ExposeGenerationContext context, Compilation compilation)
     {
         var executionContext = DelegationGenerationContext.Create(
-            context.DeclaredSymbol,
-            context.DelegationTypeSymbol,
-            new DirectDelegationDispatch(context.DeclaredSymbol.Name)
+            declaredSymbol: context.DeclaredSymbol,
+            dispatch: new DirectDelegationDispatch(context.DeclaredSymbol.Name)
         );
         var dispatchRenderer = DelegationDispatchRenderer.Create(executionContext.Dispatch);
         var builder = ImmutableArray.CreateBuilder<string>();

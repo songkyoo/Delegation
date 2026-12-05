@@ -12,7 +12,6 @@ internal static class ImplementDiagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
-
     public static readonly DiagnosticDescriptor InvalidImplementationTargetRule = new(
         id: "MAID0002",
         title: "Implement attribute cannot determine an interface type",
@@ -21,7 +20,6 @@ internal static class ImplementDiagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
-
     public static readonly DiagnosticDescriptor ValueTypePropertyCannotBeDelegatedRule = new(
         id: "MAID0003",
         title: "Value type property cannot be delegated",
@@ -30,7 +28,6 @@ internal static class ImplementDiagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
-
     public static readonly DiagnosticDescriptor DuplicateDelegationTargetRule = new(
         id: "MAID0004",
         title: "Duplicate Implement target",
@@ -39,11 +36,34 @@ internal static class ImplementDiagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
-
     public static readonly DiagnosticDescriptor ImplementMemberNotImplementedRule = new(
         id: "MAID0005",
         title: "Implement target does not implement an interface member",
         messageFormat: "The target type '{0}' does not implement interface member '{1}' required by Implement",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+    public static readonly DiagnosticDescriptor ConflictingOverrideRule = new(
+        id: "MAID0006",
+        title: "Multiple delegation candidates for an abstract member",
+        messageFormat: "Cannot select one delegation for the override of '{0}' from {1}. Write the override explicitly.",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+    public static readonly DiagnosticDescriptor ConflictingImplicitDelegationRule = new(
+        id: "MAID0007",
+        title: "Conflicting implicit interface delegation",
+        messageFormat: "Cannot generate a single public implementation of '{0}' for {1}. Provide the implementation or use explicit delegation.",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+    public static readonly DiagnosticDescriptor ConflictingExplicitDelegationRule = new(
+        id: "MAID0008",
+        title: "Conflicting delegation for one interface member",
+        messageFormat: "Cannot select one explicit implementation of '{0}' from {1}. Use a single delegation target or provide the implementation.",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

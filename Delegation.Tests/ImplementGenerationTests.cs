@@ -209,10 +209,14 @@ public sealed class ImplementGenerationTests
                             => Impl.GreetC(name);
 
                         public string GreetB(string name)
-                            => Impl.GreetB(name);
+                        {
+                            return ((global::Macaron.Delegation.Tests.IGreeterB)Impl).GreetB(name);
+                        }
 
                         public string GreetA(string name)
-                            => Impl.GreetA(name);
+                        {
+                            return ((global::Macaron.Delegation.Tests.IGreeterA)Impl).GreetA(name);
+                        }
                         #endregion
                     }
                 }

@@ -25,7 +25,7 @@ internal sealed class InterfaceCastDelegationDispatchRenderer : DelegationDispat
     )
     {
         builder.Add("{");
-        builder.Add($"{Space}{(returnType != "void" ? "return " : "")}{_targetExpression}.{methodName}({arguments});");
+        builder.Add($"{Space}{(returnType != "void" ? "return " : "")}{_targetExpression}.{methodName}{genericParameters}({arguments});");
         builder.Add("}");
     }
 

@@ -7,7 +7,8 @@ namespace Macaron.Delegation;
 
 internal readonly record struct DelegationRenderingContext(
     DelegationMemberGenerationContext MemberContext,
-    DelegationDispatchRenderer DispatchRenderer
+    DelegationDispatchRenderer DispatchRenderer,
+    DelegationDispatchRenderer? PropertySetterRenderer = null
 )
 {
     public string AccessibilityText => MemberContext.Declaration switch

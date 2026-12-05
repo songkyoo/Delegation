@@ -524,6 +524,91 @@ public class DelegationIncrementalGeneratorTests
         );
     }
 
+    [Test]
+    public void ChangingOnePartialTargetToExplicitResolvesImplicitCollisionAndKeepsUnrelatedOutput()
+    {
+        const string contracts =
+            """
+            using Macaron.InterfaceDelegation;
+
+            public interface IFoo
+            {
+                int Read();
+            }
+
+            public interface IBar
+            {
+                int Read();
+            }
+
+            public interface IOther
+            {
+                int Other();
+            }
+
+            public partial class Unrelated : IOther
+            {
+                [Implement]
+                private IOther _other = null!;
+            }
+            """;
+        const string firstPart =
+            """
+            using Macaron.InterfaceDelegation;
+
+            public partial class Wrapper : IFoo, IBar
+            {
+                [Implement(Mode = ImplementationMode.Implicit)]
+                private IFoo _foo = null!;
+            }
+            """;
+        const string secondPart =
+            """
+            using Macaron.InterfaceDelegation;
+
+            public partial class Wrapper
+            {
+                [Implement(Mode = ImplementationMode.Implicit)]
+                private IBar _bar = null!;
+            }
+            """;
+        var compilation = CreateCompilation(
+            ("Contracts.cs", contracts),
+            ("Wrapper.First.cs", firstPart),
+            ("Wrapper.Second.cs", secondPart)
+        );
+        var driver = CreateTrackedDriver();
+        var initial = Run(ref driver, compilation, out _);
+        var originalSource = GetSources(initial).Single();
+
+        Assert.That(initial.Diagnostics.Select(static diagnostic => diagnostic.Id), Is.All.EqualTo("MAID0007"));
+        Assert.That(initial.Diagnostics, Has.Length.EqualTo(2));
+
+        var previousTree = compilation.SyntaxTrees.Single(static tree => tree.FilePath == "Wrapper.Second.cs");
+        var newSource = secondPart.Replace("ImplementationMode.Implicit", "ImplementationMode.Explicit");
+        var nextTree = previousTree.WithChangedText(SourceText.From(newSource));
+        var updated = Run(ref driver, compilation.ReplaceSyntaxTree(previousTree, nextTree), out var outputCompilation);
+
+        AssertNoCompilationErrors(outputCompilation);
+
+        var updatedSources = GetSources(updated);
+        var unrelatedSource = updatedSources.Single(source => source.HintName == originalSource.HintName);
+        var reasons = GetReasons(updated, "ImplementSourceOutput");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.Diagnostics, Is.Empty);
+            Assert.That(updatedSources, Has.Length.EqualTo(3));
+            Assert.That(unrelatedSource.SourceText.ToString(), Is.EqualTo(originalSource.SourceText.ToString()));
+            Assert.That(reasons, Is.EquivalentTo(new[]
+            {
+                IncrementalStepRunReason.Cached,
+                IncrementalStepRunReason.Modified,
+                IncrementalStepRunReason.Modified,
+            }));
+        });
+    }
+
     private static CSharpCompilation CreateCompilation(params (string Path, string Source)[] sources)
     {
         var syntaxTrees = sources.Select(static source =>

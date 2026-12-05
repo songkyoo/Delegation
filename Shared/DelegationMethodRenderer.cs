@@ -21,11 +21,6 @@ internal static class DelegationMethodRenderer
         var genericParameterNames = methodSymbol.TypeParameters.Length > 0
             ? string.Join(", ", methodSymbol.TypeParameters.Select(static symbol => symbol.Name))
             : "";
-        var genericParameterConstraints = methodSymbol
-            .TypeParameters
-            .Select(GetTypeParameterConstraintClause)
-            .Where(static constraint => constraint.Length > 0)
-            .ToImmutableArray();
         var returnType = methodSymbol.ReturnType.ToDisplayString(FullyQualifiedFormat.WithMiscellaneousOptions(
             IncludeNullableReferenceTypeModifier | UseSpecialTypes
         ));
@@ -36,9 +31,16 @@ internal static class DelegationMethodRenderer
         AddSpacer(builder);
         builder.Add($"{context.AccessibilityText}{context.OverrideModifier}{returnType} {context.ExplicitInterfacePrefix}{symbolName}{genericParameters}({parameters})");
 
-        foreach (var constraint in genericParameterConstraints)
+        foreach (var typeParameter in methodSymbol.TypeParameters)
         {
-            builder.Add($"{Space}{constraint}");
+            var constraint = context.MemberContext.Declaration is ImplicitDelegationMemberDeclaration
+                ? GetTypeParameterConstraintClause(typeParameter)
+                : GetInheritedTypeParameterConstraintClause(typeParameter);
+
+            if (constraint.Length > 0)
+            {
+                builder.Add($"{Space}{constraint}");
+            }
         }
 
         context.DispatchRenderer.RenderMethod(
@@ -49,6 +51,28 @@ internal static class DelegationMethodRenderer
             arguments,
             builder
         );
+    }
+
+    private static string GetInheritedTypeParameterConstraintClause(ITypeParameterSymbol typeParameter)
+    {
+        // 명시적 구현과 override는 제약을 상속하며, class 또는 struct는 T? 표기의 해석에 사용할 수 있다.
+        return typeParameter switch
+        {
+            {
+                    HasReferenceTypeConstraint: true,
+                    ReferenceTypeConstraintNullableAnnotation: NullableAnnotation.Annotated
+            } =>
+                $"where {typeParameter.Name} : class?",
+
+            { HasReferenceTypeConstraint: true } =>
+                $"where {typeParameter.Name} : class",
+
+            { HasValueTypeConstraint: true } =>
+                $"where {typeParameter.Name} : struct",
+
+            _ =>
+                "",
+        };
     }
 
     private static void AddSpacer(ImmutableArray<string>.Builder builder)

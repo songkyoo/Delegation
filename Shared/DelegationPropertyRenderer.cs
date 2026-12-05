@@ -31,15 +31,15 @@ internal static class DelegationPropertyRenderer
         builder.Add($"{context.AccessibilityText}{context.OverrideModifier}{propertyType} {context.ExplicitInterfacePrefix}{context.MemberContext.SymbolName}");
         builder.Add("{");
 
-        if (propertySymbol.GetMethod != null && context.MemberContext.PropertyAccessors.HasFlag(DelegationPropertyAccessors.Get))
+        if (context.MemberContext.PropertyAccessors.HasFlag(DelegationPropertyAccessors.Get))
         {
             context.DispatchRenderer.RenderPropertyGetter(propertyType, propertySymbol.Name, builder);
         }
 
-        if (propertySymbol.SetMethod != null && !propertySymbol.SetMethod.IsInitOnly
-            && context.MemberContext.PropertyAccessors.HasFlag(DelegationPropertyAccessors.Set))
+        if (context.MemberContext.PropertyAccessors.HasFlag(DelegationPropertyAccessors.Set))
         {
-            context.DispatchRenderer.RenderPropertySetter(propertyType, propertySymbol.Name, builder);
+            var renderer = context.PropertySetterRenderer ?? context.DispatchRenderer;
+            renderer.RenderPropertySetter(propertyType, propertySymbol.Name, builder);
         }
 
         builder.Add("}");
@@ -55,17 +55,18 @@ internal static class DelegationPropertyRenderer
         var parameters = string.Join(", ", propertySymbol.Parameters.Select(GetParameterString));
         var arguments = string.Join(", ", propertySymbol.Parameters.Select(GetArgumentString));
 
-        builder.Add($"{context.AccessibilityText}{propertyType} {context.ExplicitInterfacePrefix}this[{parameters}]");
+        builder.Add($"{context.AccessibilityText}{context.OverrideModifier}{propertyType} {context.ExplicitInterfacePrefix}this[{parameters}]");
         builder.Add("{");
 
-        if (propertySymbol.GetMethod != null)
+        if (context.MemberContext.PropertyAccessors.HasFlag(DelegationPropertyAccessors.Get))
         {
             context.DispatchRenderer.RenderIndexerGetter(propertyType, parameters, arguments, builder);
         }
 
-        if (propertySymbol.SetMethod != null)
+        if (context.MemberContext.PropertyAccessors.HasFlag(DelegationPropertyAccessors.Set))
         {
-            context.DispatchRenderer.RenderIndexerSetter(propertyType, parameters, arguments, builder);
+            var renderer = context.PropertySetterRenderer ?? context.DispatchRenderer;
+            renderer.RenderIndexerSetter(propertyType, parameters, arguments, builder);
         }
 
         builder.Add("}");

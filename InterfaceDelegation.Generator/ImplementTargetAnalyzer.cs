@@ -19,9 +19,9 @@ internal static class ImplementTargetAnalyzer
     private readonly record struct ImplementApplicationKey(SyntaxTree SyntaxTree, TextSpan Span);
 
     private readonly record struct ImplementAnalysisEntry(
-        ImplementGenerationContext? Context,
-        ImmutableArray<Diagnostic> Diagnostics,
-        bool IsCanonical
+        ITypeSymbol? InterfaceType,
+        ImmutableArray<string> Lines,
+        ImmutableArray<Diagnostic> Diagnostics
     );
 
     private sealed class ImplementTypeAnalysis(ImmutableDictionary<ImplementApplicationKey, ImplementAnalysisEntry> entries)
@@ -136,27 +136,10 @@ internal static class ImplementTargetAnalyzer
 
             diagnostics.AddRange(entry.Diagnostics);
 
-            if (entry.Context is not { } implementContext)
+            if (entry.InterfaceType is { } interfaceType)
             {
-                continue;
+                TargetGenerationComposer.AppendGeneration(lines, interfaceType, entry.Lines);
             }
-
-            if (!entry.IsCanonical)
-            {
-                diagnostics.Add(Diagnostic.Create(
-                    descriptor: ImplementDiagnostics.DuplicateDelegationTargetRule,
-                    location: implementContext.Attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation(),
-                    messageArgs: [implementContext.DelegationTypeSymbol]
-                ));
-
-                continue;
-            }
-
-            TargetGenerationComposer.AppendGeneration(
-                lines,
-                implementContext.DelegationTypeSymbol,
-                ImplementGenerationPipeline.Generate(implementContext)
-            );
         }
 
         return TargetGenerationComposer.CreateOutput(
@@ -176,6 +159,7 @@ internal static class ImplementTargetAnalyzer
     {
         var entries = ImmutableDictionary.CreateBuilder<ImplementApplicationKey, ImplementAnalysisEntry>();
         var delegatedInterfaces = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        var canonicalContexts = ImmutableArray.CreateBuilder<ImplementGenerationContext>();
 
         foreach (var application in GetApplications(typeSymbol, implementAttributeSymbol, cancellationToken))
         {
@@ -187,17 +171,49 @@ internal static class ImplementTargetAnalyzer
                 compilation,
                 cancellationToken
             );
-            var isCanonical = generationContext == null ||
-                delegatedInterfaces.Add(generationContext.DelegationTypeSymbol);
-            var syntaxReference = application.Attribute.ApplicationSyntaxReference!;
+            if (generationContext is { } context)
+            {
+                if (delegatedInterfaces.Add(context.DelegationTypeSymbol))
+                {
+                    canonicalContexts.Add(context);
+                    continue;
+                }
 
+                diagnostics = diagnostics.Add(Diagnostic.Create(
+                    descriptor: ImplementDiagnostics.DuplicateDelegationTargetRule,
+                    location: application.Attribute.ApplicationSyntaxReference!.GetSyntax(cancellationToken).GetLocation(),
+                    messageArgs: [context.DelegationTypeSymbol]
+                ));
+            }
+
+            entries.Add(GetApplicationKey(application.Attribute), new ImplementAnalysisEntry(
+                InterfaceType: null,
+                Lines: ImmutableArray<string>.Empty,
+                Diagnostics: diagnostics
+            ));
+        }
+
+        var plan = ImplementGenerationPlan.Create(typeSymbol, canonicalContexts.ToImmutable(), cancellationToken);
+        foreach (var context in canonicalContexts)
+        {
             entries.Add(
-                new ImplementApplicationKey(syntaxReference.SyntaxTree, syntaxReference.Span),
-                new ImplementAnalysisEntry(generationContext, diagnostics, isCanonical)
+                GetApplicationKey(context.Attribute),
+                new ImplementAnalysisEntry(
+                    InterfaceType: context.DelegationTypeSymbol,
+                    Lines: ImplementGenerationPipeline.Generate(plan.Members[context.Attribute]),
+                    Diagnostics: plan.Diagnostics[context.Attribute].ToImmutableArray()
+                )
             );
         }
 
         return new ImplementTypeAnalysis(entries.ToImmutable());
+    }
+
+    private static ImplementApplicationKey GetApplicationKey(AttributeData attribute)
+    {
+        var syntaxReference = attribute.ApplicationSyntaxReference!;
+
+        return new ImplementApplicationKey(syntaxReference.SyntaxTree, syntaxReference.Span);
     }
 
     private static ImmutableArray<ImplementApplication> GetApplications(

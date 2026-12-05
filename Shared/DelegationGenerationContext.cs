@@ -9,16 +9,12 @@ internal readonly record struct DelegationGenerationContext(
 {
     public static DelegationGenerationContext Create(
         ISymbol declaredSymbol,
-        ITypeSymbol delegationTypeSymbol,
         DelegationDispatch dispatch
     )
     {
         return new DelegationGenerationContext(
             Dispatch: dispatch,
-            ImplementationIndex: MemberComparisonHelper.CreateImplementationIndex(
-                declaredSymbol.ContainingType,
-                delegationTypeSymbol
-            )
+            ImplementationIndex: MemberComparisonHelper.CreateImplementationIndex(declaredSymbol.ContainingType)
         );
     }
 }

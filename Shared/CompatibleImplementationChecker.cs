@@ -4,11 +4,16 @@ namespace Macaron.Delegation;
 
 internal sealed class CompatibleImplementationChecker(
     MemberImplementationIndex implementationIndex,
-    HashSet<ISymbol> explicitImplementations,
     Func<ISymbol, bool>? isAccessible = null
 )
 {
     public bool HasImplementation(ISymbol interfaceMemberSymbol)
+    {
+        return FindImplicitImplementation(interfaceMemberSymbol) != null
+            || implementationIndex.HasExplicit(interfaceMemberSymbol);
+    }
+
+    public ISymbol? FindImplicitImplementation(ISymbol interfaceMemberSymbol)
     {
         var implementation = implementationIndex.FindImplicit(
             interfaceMemberSymbol,
@@ -16,9 +21,9 @@ internal sealed class CompatibleImplementationChecker(
             MethodReturnTypeComparison.Match
         );
 
-        return implementation != null
-            && HasAccessibleAccessors(interfaceMemberSymbol, implementation)
-            || explicitImplementations.Contains(interfaceMemberSymbol);
+        return implementation != null && HasAccessibleAccessors(interfaceMemberSymbol, implementation)
+            ? implementation
+            : null;
     }
 
     private bool HasAccessibleAccessors(ISymbol contract, ISymbol implementation)

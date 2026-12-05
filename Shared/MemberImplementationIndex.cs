@@ -30,68 +30,34 @@ internal sealed class MemberImplementationIndex
     );
 
     private readonly MemberLookups _implicitMembers;
-    private readonly MemberLookups _explicitMembers;
+    private readonly HashSet<ISymbol> _explicitMembers;
 
-    public static MemberImplementationIndex Create(
-        IEnumerable<ISymbol> memberSymbols,
-        ITypeSymbol interfaceSymbol,
-        HashSet<ISymbol>? explicitImplementations = null
-    )
+    public static MemberImplementationIndex Create(IEnumerable<ISymbol> memberSymbols)
     {
-        var symbolComparer = SymbolEqualityComparer.Default;
         var implicitMethods = new List<IMethodSymbol>();
         var implicitProperties = new List<IPropertySymbol>();
         var implicitEvents = new List<IEventSymbol>();
-        var explicitMethods = new List<IMethodSymbol>();
-        var explicitProperties = new List<IPropertySymbol>();
-        var explicitEvents = new List<IEventSymbol>();
+        var explicitMembers = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
         foreach (var memberSymbol in memberSymbols)
         {
             switch (memberSymbol)
             {
-                case IMethodSymbol
+                case IMethodSymbol { MethodKind: MethodKind.ExplicitInterfaceImplementation } methodSymbol:
                 {
-                    MethodKind: not MethodKind.Constructor,
-                }
-                and
-                {
-                    MethodKind: MethodKind.ExplicitInterfaceImplementation,
-                    ExplicitInterfaceImplementations: var explicitMethodSymbolsForMember,
-                }:
-                {
-                    foreach (var explicitMethodSymbol in explicitMethodSymbolsForMember)
-                    {
-                        explicitImplementations?.Add(explicitMethodSymbol);
-
-                        if (symbolComparer.Equals(explicitMethodSymbol.ContainingType, interfaceSymbol))
-                        {
-                            explicitMethods.Add(explicitMethodSymbol);
-                        }
-                    }
+                    explicitMembers.UnionWith(methodSymbol.ExplicitInterfaceImplementations);
 
                     break;
                 }
-                case IMethodSymbol { MethodKind: not MethodKind.Constructor } methodSymbol:
+                case IMethodSymbol { MethodKind: MethodKind.Ordinary } methodSymbol:
                 {
-                    if (methodSymbol.MethodKind == MethodKind.Ordinary)
-                    {
-                        implicitMethods.Add(methodSymbol);
-                    }
+                    implicitMethods.Add(methodSymbol);
 
                     break;
                 }
                 case IPropertySymbol { ExplicitInterfaceImplementations.IsEmpty: false } propertySymbol:
                 {
-                    foreach (var explicitPropertySymbol in propertySymbol.ExplicitInterfaceImplementations)
-                    {
-                        explicitImplementations?.Add(explicitPropertySymbol);
-
-                        if (symbolComparer.Equals(explicitPropertySymbol.ContainingType, interfaceSymbol))
-                        {
-                            explicitProperties.Add(explicitPropertySymbol);
-                        }
-                    }
+                    explicitMembers.UnionWith(propertySymbol.ExplicitInterfaceImplementations);
 
                     break;
                 }
@@ -103,15 +69,7 @@ internal sealed class MemberImplementationIndex
                 }
                 case IEventSymbol { ExplicitInterfaceImplementations.IsEmpty: false } eventSymbol:
                 {
-                    foreach (var explicitEventSymbol in eventSymbol.ExplicitInterfaceImplementations)
-                    {
-                        explicitImplementations?.Add(explicitEventSymbol);
-
-                        if (symbolComparer.Equals(explicitEventSymbol.ContainingType, interfaceSymbol))
-                        {
-                            explicitEvents.Add(explicitEventSymbol);
-                        }
-                    }
+                    explicitMembers.UnionWith(eventSymbol.ExplicitInterfaceImplementations);
 
                     break;
                 }
@@ -130,11 +88,7 @@ internal sealed class MemberImplementationIndex
                 Properties: ToLookup(implicitProperties, property => GetLookupKey(property, property.Name)),
                 Events: ToLookup(implicitEvents, @event => GetLookupKey(@event, @event.Name))
             ),
-            explicitMembers: new MemberLookups(
-                Methods: ToLookup(explicitMethods, method => GetLookupKey(method, method.Name)),
-                Properties: ToLookup(explicitProperties, property => GetLookupKey(property, property.Name)),
-                Events: ToLookup(explicitEvents, @event => GetLookupKey(@event, @event.Name))
-            )
+            explicitMembers
         );
     }
 
@@ -148,16 +102,12 @@ internal sealed class MemberImplementationIndex
         return Find(symbol, symbolName, returnTypeComparison, _implicitMembers, propertyAccessors);
     }
 
-    public ISymbol? FindExplicit(
-        ISymbol symbol,
-        string symbolName,
-        MethodReturnTypeComparison returnTypeComparison
-    )
+    public bool HasExplicit(ISymbol symbol)
     {
-        return Find(symbol, symbolName, returnTypeComparison, _explicitMembers);
+        return _explicitMembers.Contains(symbol);
     }
 
-    private MemberImplementationIndex(MemberLookups implicitMembers, MemberLookups explicitMembers)
+    private MemberImplementationIndex(MemberLookups implicitMembers, HashSet<ISymbol> explicitMembers)
     {
         _implicitMembers = implicitMembers;
         _explicitMembers = explicitMembers;
@@ -229,7 +179,12 @@ internal sealed class MemberImplementationIndex
         var parameterHash = 17;
         foreach (var parameterSymbol in methodSymbol.Parameters)
         {
-            parameterHash = CombineHash(parameterHash, SymbolEqualityComparer.Default.GetHashCode(parameterSymbol.Type));
+            if (methodSymbol.Arity == 0)
+            {
+                // 제네릭 메서드의 타입 매개변수는 선언마다 다른 심볼이므로 조회 후 위치를 기준으로 비교한다.
+                parameterHash = CombineHash(parameterHash, SymbolEqualityComparer.Default.GetHashCode(parameterSymbol.Type));
+            }
+
             parameterHash = CombineHash(parameterHash, (int)parameterSymbol.RefKind);
             parameterHash = CombineHash(parameterHash, parameterSymbol.IsParams ? 1 : 0);
         }

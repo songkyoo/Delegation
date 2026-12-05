@@ -19,7 +19,6 @@ internal static class MemberComparisonHelper
 
     internal static CompatibleImplementationChecker CreateCompatibleImplementationChecker(
         ITypeSymbol typeSymbol,
-        ITypeSymbol interfaceSymbol,
         Func<ISymbol, bool>? isAccessible = null
     )
     {
@@ -30,22 +29,14 @@ internal static class MemberComparisonHelper
             memberSymbols = memberSymbols.Where(isAccessible);
         }
 
-        var explicitImplementations = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        var implementationIndex = MemberImplementationIndex.Create(
-            memberSymbols,
-            interfaceSymbol,
-            explicitImplementations
-        );
+        var implementationIndex = MemberImplementationIndex.Create(memberSymbols);
 
-        return new CompatibleImplementationChecker(implementationIndex, explicitImplementations, isAccessible);
+        return new CompatibleImplementationChecker(implementationIndex, isAccessible);
     }
 
-    internal static MemberImplementationIndex CreateImplementationIndex(
-        ITypeSymbol typeSymbol,
-        ITypeSymbol interfaceSymbol
-    )
+    internal static MemberImplementationIndex CreateImplementationIndex(ITypeSymbol typeSymbol)
     {
-        return MemberImplementationIndex.Create(GetImplementationCandidates(typeSymbol), interfaceSymbol);
+        return MemberImplementationIndex.Create(GetImplementationCandidates(typeSymbol));
     }
 
     internal static bool MatchesMethodSignature(
@@ -62,8 +53,16 @@ internal static class MemberComparisonHelper
             return false;
         }
 
+        if (methodSymbol.Arity != targetMethodSymbol.Arity)
+        {
+            return false;
+        }
+
         if (returnTypeComparison == MethodReturnTypeComparison.Match
-            && !comparer.Equals(methodSymbol.ReturnType, targetMethodSymbol.ReturnType)
+            && !(methodSymbol.Arity == 0
+                ? comparer.Equals(methodSymbol.ReturnType, targetMethodSymbol.ReturnType)
+                : MatchSignatureTypes(methodSymbol.ReturnType, targetMethodSymbol.ReturnType)
+            )
         )
         {
             return false;
@@ -74,17 +73,16 @@ internal static class MemberComparisonHelper
             return false;
         }
 
-        if (methodSymbol.Arity != targetMethodSymbol.Arity)
-        {
-            return false;
-        }
-
         for (var i = 0; i < methodSymbol.Parameters.Length; i++)
         {
             var parameterSymbol = methodSymbol.Parameters[i];
             var targetParameterSymbol = targetMethodSymbol.Parameters[i];
 
-            if (!comparer.Equals(parameterSymbol.Type, targetParameterSymbol.Type))
+            var matchingType = methodSymbol.Arity == 0
+                ? comparer.Equals(parameterSymbol.Type, targetParameterSymbol.Type)
+                : MatchSignatureTypes(parameterSymbol.Type, targetParameterSymbol.Type);
+
+            if (!matchingType)
             {
                 return false;
             }
@@ -157,6 +155,43 @@ internal static class MemberComparisonHelper
         return
             eventName.Equals(targetEventSymbol.Name)
             && comparer.Equals(eventSymbol.Type, targetEventSymbol.Type);
+    }
+
+    internal static bool MatchSignatureTypes(ITypeSymbol left, ITypeSymbol right)
+    {
+        if (SymbolEqualityComparer.Default.Equals(left, right))
+        {
+            return true;
+        }
+
+        return (left, right) switch
+        {
+            ({ TypeKind: Dynamic }, { SpecialType: SpecialType.System_Object }) =>
+                true,
+
+            ({ SpecialType: SpecialType.System_Object }, { TypeKind: Dynamic }) =>
+                true,
+
+            (
+                ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Method } first,
+                ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Method } second
+            ) =>
+                first.Ordinal == second.Ordinal,
+
+            (IArrayTypeSymbol first, IArrayTypeSymbol second) =>
+                first.Rank == second.Rank && MatchSignatureTypes(first.ElementType, second.ElementType),
+
+            (IPointerTypeSymbol first, IPointerTypeSymbol second) =>
+                MatchSignatureTypes(first.PointedAtType, second.PointedAtType),
+
+            (INamedTypeSymbol first, INamedTypeSymbol second) =>
+                SymbolEqualityComparer.Default.Equals(first.OriginalDefinition, second.OriginalDefinition)
+                && (first.ContainingType == null || MatchSignatureTypes(first.ContainingType, second.ContainingType))
+                && first.TypeArguments.Zip(second.TypeArguments, MatchSignatureTypes).All(static matches => matches),
+
+            _ =>
+                false,
+        };
     }
 
     private static IEnumerable<ISymbol> GetImplementationCandidates(ITypeSymbol typeSymbol)

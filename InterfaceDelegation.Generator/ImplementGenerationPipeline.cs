@@ -5,33 +5,21 @@ namespace Macaron.InterfaceDelegation;
 
 internal static class ImplementGenerationPipeline
 {
-    public static ImmutableArray<string> Generate(ImplementGenerationContext context)
+    public static ImmutableArray<string> Generate(IEnumerable<ImplementMemberPlan> members)
     {
-        var executionContext = DelegationGenerationContext.Create(
-            context.DeclaredSymbol,
-            context.DelegationTypeSymbol,
-            ImplementGenerationPolicy.CreateDispatch(context)
-        );
-        var dispatchRenderer = DelegationDispatchRenderer.Create(executionContext.Dispatch);
         var builder = ImmutableArray.CreateBuilder<string>();
-
-        foreach (var symbol in ImplementGenerationPolicy.GetTargetMembers(context))
+        foreach (var member in members)
         {
-            var memberContext = ImplementGenerationPolicy.CreateMemberGenerationContext(
-                context,
-                symbol,
-                executionContext.ImplementationIndex
-            );
-
-            if (memberContext == null)
-            {
-                continue;
-            }
+            var dispatchRenderer = DelegationDispatchRenderer.Create(member.Dispatch);
+            var propertySetterRenderer = member.PropertySetterDispatch == null
+                ? null
+                : DelegationDispatchRenderer.Create(member.PropertySetterDispatch);
 
             ImplementRenderingPolicy.RenderMember(
                 context: new DelegationRenderingContext(
-                    MemberContext: memberContext.Value,
-                    DispatchRenderer: dispatchRenderer
+                    MemberContext: member.Member,
+                    DispatchRenderer: dispatchRenderer,
+                    PropertySetterRenderer: propertySetterRenderer
                 ),
                 builder
             );
